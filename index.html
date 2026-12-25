@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>NDX Relative Strength Terminal</title>
+<style>
+:root{--bg:#000;--pn:#0a0a0a;--ln:#2b2b2b;--am:#ffa028;--wh:#e8e8e8;--dim:#8a8a8a;--up:#1fd65f;--dn:#ff433d;--cy:#4fc3ff;--hd:#1c1400}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--wh);font:12px/1.35 "Bloomberg","IBM Plex Mono",Consolas,Menlo,monospace}
+body{display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;background:#000;color:var(--am);border:1px solid #5a3a10;padding:2px 8px;border-radius:0}
+button{cursor:pointer}button:hover,button.on{background:var(--am);color:#000}
+.bar{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.brand{background:var(--am);color:#000;font-weight:bold;padding:2px 8px}
+#cmd{flex:1;min-width:220px;text-transform:uppercase;border-color:var(--am)}
+.go{background:#0b5d1e;color:#fff;border-color:#1fd65f;font-weight:bold}
+#tape{display:flex;flex-shrink:0;gap:22px;padding:4px 8px;border-bottom:2px solid var(--am);white-space:nowrap;overflow:hidden}
+#tape b{color:var(--am)}
+#note{padding:3px 8px;color:#000;background:var(--am);display:none}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(360px,1fr);gap:2px;background:var(--ln);min-height:0}
+section{background:var(--pn);min-height:0;display:flex;flex-direction:column}
+h2{font-size:12px;background:var(--hd);color:var(--am);padding:3px 8px;border-bottom:1px solid var(--am);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h2 span{color:var(--dim);font-weight:normal}
+.scroll{overflow:auto;flex:1;min-height:0}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;background:#111;color:var(--am);font-weight:normal;text-align:right;padding:3px 6px;cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--ln)}
+td{text-align:right;padding:1px 6px;white-space:nowrap;border-bottom:1px solid #161616}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:#1a1a1a}tbody tr.sel{background:#3a2600}
+.up{color:var(--up)}.dn{color:var(--dn)}.dim{color:var(--dim)}.tk{color:var(--am);font-weight:bold}
+.tag{font-size:10px;padding:0 4px;border:1px solid currentColor}
+#right{display:grid;grid-template-rows:auto minmax(0,1.35fr) minmax(0,1fr);gap:2px;background:var(--ln);min-height:0}
+#lead{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--ln)}
+#lead>div{background:var(--pn)}
+#lead p{display:flex;justify-content:space-between;padding:0 8px;cursor:pointer}
+canvas{width:100%;height:100%;display:block}
+.cv{flex:1;min-height:0;position:relative}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0 10px;padding:3px 8px;border-top:1px solid var(--ln)}
+#stats div{display:flex;justify-content:space-between}#stats i{font-style:normal;color:var(--dim)}
+footer{display:flex;gap:18px;padding:3px 8px;border-top:1px solid var(--am);color:var(--dim);flex-wrap:wrap}
+#modal{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+#modal>div{border:1px solid var(--am);background:#0a0a0a;padding:18px;max-width:640px;max-height:100%;overflow:auto}
+#modal h3{color:var(--am);margin-bottom:8px}#modal p{margin:8px 0}#diag{white-space:pre-wrap;padding:8px;border-bottom:1px solid var(--am);display:none;flex-shrink:0;max-height:40vh;overflow:auto}
+body.big main{grid-template-columns:minmax(0,1fr)}body.big #left,body.big #lead{display:none}body.big #right{grid-template-rows:minmax(0,1.6fr) minmax(0,1fr)}
+#why{padding:4px 8px}.drv{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}.chip{border:1px solid currentColor;padding:1px 6px}
+.verdict{border-left:4px solid var(--am);padding:3px 8px;margin:4px 0;background:#141006}
+.nw{border-left:3px solid #555;padding:2px 8px;margin:3px 0}.nw.pos{border-color:var(--up);background:#06170c}.nw.neg{border-color:var(--dn);background:#1b0807}
+.nw a{color:var(--wh);text-decoration:none}.nw a:hover{text-decoration:underline}.nw small{color:var(--dim);display:block}.kind{color:var(--cy)}.fresh{background:var(--am);color:#000;padding:0 3px}
+@media(max-width:1100px){body{overflow:auto}main{display:block}section{min-height:420px}#left{height:75vh}#right{display:block}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="brand">NDX RS &lt;GO&gt;</span>
+  <input id="cmd" placeholder="NVDA  |  NVDA AMD (pair)  |  BM QQQ  |  HELP" autocomplete="off" spellcheck="false">
+  <button class="go" id="goBtn">GO</button>
+  <label class="dim">BENCH <select id="bm"><option>^NDX</option><option>QQQ</option><option>^IXIC</option><option>SPY</option><option>SMH</option></select></label>
+  <label class="dim">REFRESH <select id="rf"><option value="5">5s</option><option value="15" selected>15s</option><option value="30">30s</option><option value="60">60s</option></select></label>
+  <label class="dim">BARS <select id="iv"><option value="5min" selected>5M</option><option value="1min">1M</option></select></label>
+  <button id="helpBtn">HELP</button>
+</div>
+<div id="tape">CONNECTING…</div>
+<div id="note"></div>
+<pre id="diag"></pre>
+<main>
+  <section id="left">
+    <h2>RELATIVE STRENGTH MONITOR <span id="count"></span>
+      <select id="view"><option value="all">ALL NAMES</option><option value="strong">STRONGER THAN BENCH</option><option value="weak">WEAKER THAN BENCH</option><option value="defy">OPPOSITE TO BENCH</option></select>
+      <select id="sec"><option value="">ALL SECTORS</option></select>
+    </h2>
+    <div class="scroll"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+  </section>
+  <div id="right">
+    <div id="lead"><div><h2>STRONGEST</h2><div id="top"></div></div><div><h2>WEAKEST</h2><div id="bot"></div></div></div>
+    <section>
+      <h2><span id="ctitle" style="color:var(--am)">CHART</span><button id="mPrice" class="on">PRICE</button><button id="mIntra">VS %</button><button id="mDaily">3 MONTH</button><button id="big">EXPAND</button></h2>
+      <div class="cv"><canvas id="chart"></canvas></div>
+      <div id="stats"></div>
+    </section>
+    <section>
+      <h2><button id="tWhy" class="on">WHY IT'S MOVING</button><button id="tMap">RESILIENCE MAP</button><span id="subt"></span></h2>
+      <div class="scroll" id="why"></div>
+      <div class="cv" id="mapBox" style="display:none"><canvas id="map"></canvas></div>
+    </section>
+  </div>
+</main>
+<footer><span id="state">–</span><span id="upd">LAST –</span><span id="calls">CALLS 0/min</span><span id="msg"></span></footer>
+
+<div id="modal"><div>
+  <div id="helpPane">
+    <h3>HOW TO READ IT</h3>
+    <p><b class="tk">REL</b> stock % today minus benchmark % today, in points.</p>
+    <p><b class="tk">ALPHA</b> stock % minus (beta × benchmark %). Strips out the move a high-beta name "should" make. Beta uses 60 daily closes.</p>
+    <p><b class="tk">DN XS</b> add up (stock − bench) over only the bars where the benchmark fell. Positive = holds up when the index is flailing.</p>
+    <p><b class="tk">UP XS</b> the same over rising bars. Positive = leads the rallies.</p>
+    <p><b class="tk">15M / 60M / 5D / 1M / 3M</b> return minus benchmark return over that window.</p>
+    <p><b class="tk">RS</b> 0–99 rank inside the Nasdaq-100: ALPHA 30%, DN XS 25%, UP XS 15%, 60M 20%, 1M 10%.</p>
+    <p><b class="tk">SIGNAL</b> DEFIANT: green while bench is red. SAGGING: red while bench is green. LEADER / LAGGARD: RS top / bottom 15% and on the matching side of the bench. FADING: ahead today, behind in the last hour. TURNING: the reverse.</p>
+    <p><b class="tk">WHY IT'S MOVING</b> splits today's move into the part its beta explains and the stock-specific rest, then lists news, company releases, analyst changes and recent results. Amber triangles on the price chart mark headlines.</p>
+    <p>Commands: <b>NVDA</b> chart it · <b>NVDA AMD</b> chart one stock against another · <b>BM SMH</b> change benchmark (any ticker) · press <b>/</b> to focus the command line.</p>
+    <p class="dim">A screening aid, not investment advice.</p>
+  </div>
+  <p><button id="close">CLOSE</button></p>
+</div></div>
+
+<script>
+"use strict";
+const API="https://financialmodelingprep.com/stable/";
+// Backup list (post 21 Dec 2026), used only if FMP's constituent endpoint is unavailable on your plan.
+const FALLBACK="ADBE AMD ABNB GOOGL GOOG AMZN AEP AMGN ADI ANT AAPL AMAT APP ARM ASML ALAB ADSK ADP AXON BKR BKNG AVGO CDNS CTAS CSCO CCEP CMCSA CEG CPRT COST CRWD CSX DDOG FANG DASH EXC FAST FER FTNT GEHC GM GILD HLT HONA HON IDXX INTC INTU ISRG KDP KMB KLAC LRCX LIN LITE MAR MRVL MDLN MELI META MU MSFT MRNA MDLZ MPWR MNST NBIS NFLX NVDA NXPI ORLY PCAR PLTR PANW PAYX PYPL PDD PEP QCOM REGN RKLB ROP ROST SNDK STX SHOP SPCX SBUX MSTR SNPS TMUS TTWO TER TSLA TXN TRI VRTX WMT WDC WDAY XEL".split(" ");
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const BUILTIN_KEY="3URryNYomrF4STDsjWcuROvHcpZp4vEE"; // private: anyone with this file can use it
+const KEY=BUILTIN_KEY;
+const S={gen:0,bench:"^NDX",iv:"5min",syms:[],meta:{},q:{},bars:{},daily:{},session:null,batch:true,intraday:true,rows:[],sel:null,vs:null,sort:"score",dir:-1,mode:"price",notes:new Set(),lastOk:null};
+
+/* ---------- request queue with a per-minute ceiling ---------- */
+const LIMIT=270, stamps=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function slot(){for(;;){const n=Date.now();while(stamps.length&&n-stamps[0]>60000)stamps.shift();if(stamps.length<LIMIT){stamps.push(n);return}await sleep(250)}}
+async function api(path,params={},tries=0){
+  await slot();
+  const u=new URL(API+path);for(const[k,v]of Object.entries(params))u.searchParams.set(k,v);u.searchParams.set("apikey",KEY);
+  let r,t;
+  try{r=await fetch(u,{cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});t=await r.text()}
+  catch(e){if(tries<2){await sleep(1000);return api(path,params,tries+1)}throw{status:0,message:"network error / blocked"}}
+  if(r.status===429&&tries<3){await sleep(5000*(tries+1));return api(path,params,tries+1)}
+  let j;try{j=JSON.parse(t)}catch{throw{status:r.status,message:t.slice(0,160)}}
+  if(!r.ok||j?.["Error Message"])throw{status:r.status,message:j?.["Error Message"]||t.slice(0,160)};
+  return j;
+}
+async function pool(list,fn,n=5){let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<list.length)await fn(list[i++])}))}
+
+/* ---------- time (bars are stamped in New York time) ---------- */
+const etFmt=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function et(d){const p=Object.fromEntries(etFmt.formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,time:`${p.hour}:${p.minute}`}}
+const daysAgo=n=>et(new Date(Date.now()-n*864e5)).date;
+const bucket=time=>{const[h,m]=time.split(":").map(Number),s=parseInt(S.iv);return String(h).padStart(2,"0")+":"+String(m-m%s).padStart(2,"0")};
+
+/* ---------- loading ---------- */
+const note=t=>{S.notes.add(t);$("note").style.display="block";$("note").textContent=[...S.notes].join("  ·  ")};
+const msg=t=>$("msg").textContent=t;
+const allSyms=()=>[...new Set([S.bench,...S.syms,...(S.vs?[S.vs]:[]),...(S.sel?[S.sel]:[])])];
+
+async function universe(){
+  try{const j=await api("nasdaq-constituent");
+    if(!Array.isArray(j)||j.length<90||j.length>115)throw{message:"unexpected list"};
+    S.syms=j.map(x=>x.symbol);j.forEach(x=>S.meta[x.symbol]={name:x.name,sector:x.sector});
+  }catch(e){if(e.status===401)throw e;S.syms=FALLBACK.slice();note("Constituent list: using built-in 21-Dec-2026 backup")}
+  const secs=[...new Set(S.syms.map(s=>S.meta[s]?.sector).filter(Boolean))].sort();
+  $("sec").innerHTML='<option value="">ALL SECTORS</option>'+secs.map(s=>`<option>${esc(s)}</option>`).join("");
+}
+function takeQuote(x){
+  if(!x?.symbol||!(x.price>0))return;
+  S.q[x.symbol]=x;S.meta[x.symbol]={sector:S.meta[x.symbol]?.sector,name:S.meta[x.symbol]?.name||x.name};
+  if(!x.timestamp)return;
+  const{date,time}=et(new Date(x.timestamp*1000));
+  if(date!==S.session||time<"09:30"||time>="16:00")return;
+  const b=S.bars[x.symbol]||(S.bars[x.symbol]=new Map()),k=bucket(time),o=b.get(k);
+  b.set(k,{o:o?o.o:x.price,c:x.price,h:o?Math.max(o.h,x.price):x.price,l:o?Math.min(o.l,x.price):x.price});
+}
+async function quotes(){
+  const list=allSyms(),gen=S.gen;let got=0,err=null;
+  if(S.batch){
+    try{for(let i=0;i<list.length;i+=60){const j=await api("batch-quote",{symbols:list.slice(i,i+60).join(",")});if(gen!==S.gen)return;j.forEach(x=>{takeQuote(x);got++})}
+      if(!got)throw{status:402,message:"empty"}}
+    catch(e){if(e.status===402||e.status===403){S.batch=false;note("Batch quotes not on your plan: polling one symbol at a time (slower)")}else throw e}
+  }
+  if(!S.batch){await pool(list,async s=>{try{const j=await api("quote",{symbol:s});if(gen===S.gen){takeQuote(j[0]);got++}}catch(e){err=e}});if(!got&&err)throw err}
+  // the benchmark is not always included in batch responses
+  if(!S.q[S.bench]||S.batch){try{const j=await api("quote",{symbol:S.bench});if(gen===S.gen)takeQuote(j[0])}catch(e){err=e}}
+  if(!S.q[S.bench])throw err||{message:"no quote for "+S.bench};
+  S.lastOk=new Date();
+}
+async function checkBench(){
+  if(S.bench==="QQQ")return;
+  try{const j=await api("quote",{symbol:S.bench});if(!j[0])throw{status:402,message:"no data"}}
+  catch(e){if(e.status!==402&&e.status!==403)throw e;
+    note(S.bench+" not available on your FMP plan: using QQQ (Nasdaq-100 ETF) as benchmark");S.bench="QQQ";$("bm").value="QQQ"}
+}
+async function diagnose(){
+  const d=daysAgo(7),tests=[["quote",{symbol:"AAPL"}],["quote",{symbol:"^NDX"}],["quote",{symbol:"QQQ"}],["batch-quote",{symbols:"AAPL,MSFT"}],["historical-chart/5min",{symbol:"AAPL",from:d}],["historical-price-eod/light",{symbol:"AAPL",from:d}],["nasdaq-constituent",{}]];
+  $("diag").textContent="Running connection test…";const out=[];
+  for(const[path,p]of tests){let res;
+    try{const j=await api(path,p,2);res=Array.isArray(j)&&j.length?"OK":"EMPTY"}
+    catch(e){res="FAIL "+(e.status||"")+" "+String(e.message).split(KEY).join("***").slice(0,110)}
+    out.push(path+(p.symbol?" "+p.symbol:"")+": "+res);$("diag").textContent=out.join("\n")}
+}
+async function findSession(){
+  try{const j=await api("historical-chart/"+S.iv,{symbol:S.bench,from:daysAgo(7),to:daysAgo(0)});
+    if(!j.length)throw{status:402,message:"no bars"};
+    S.intraday=true;S.session=j.reduce((m,x)=>x.date>m?x.date:m,"").slice(0,10);
+  }catch(e){
+    if(e.status===401)throw e;
+    if(S.iv==="1min"){S.iv="5min";$("iv").value="5min";note("1-minute bars unavailable: using 5-minute");return findSession()}
+    const j=await api("quote",{symbol:S.bench});if(!j[0])throw e;
+    S.intraday=false;S.session=et(new Date(j[0].timestamp*1000)).date;
+    note("Intraday history unavailable for "+S.bench+": 15M/60M/UP/DN build up from live ticks while this page stays open");
+  }
+}
+async function loadBars(s){
+  if(!S.intraday)return;const gen=S.gen,day=S.session;
+  try{const j=await api("historical-chart/"+S.iv,{symbol:s,from:day,to:day});if(gen!==S.gen)return;
+    const m=new Map(S.bars[s]||[]);
+    j.filter(x=>x.date.startsWith(day)).forEach(x=>{const k=x.date.slice(11,16);if(k>="09:30"&&k<"16:00")m.set(k,{o:x.open,c:x.close,h:x.high??Math.max(x.open,x.close),l:x.low??Math.min(x.open,x.close)})});
+    S.bars[s]=new Map([...m].sort((a,b)=>a[0]<b[0]?-1:1));
+  }catch(e){if(s===S.bench)msg("bars: "+e.message)}
+}
+async function loadDaily(s){
+  if(S.daily[s])return;const gen=S.gen;
+  try{const j=await api("historical-price-eod/light",{symbol:s,from:daysAgo(150),to:daysAgo(0)});if(gen!==S.gen)return;
+    S.daily[s]=j.map(x=>({d:x.date,c:x.price??x.close,v:x.volume})).filter(x=>x.c>0).sort((a,b)=>a.d<b.d?-1:1);
+  }catch(e){if(s===S.bench)note("Daily history unavailable: "+e.message)}
+}
+
+/* ---------- maths ---------- */
+const chg=s=>{const q=S.q[s];if(!q)return null;return q.previousClose>0?(q.price/q.previousClose-1)*100:q.changePercentage??null};
+const sub=(a,b)=>a==null||b==null?null:a-b;
+const past=s=>(S.daily[s]||[]).filter(x=>x.d<S.session);
+function retN(s,n){const h=past(s),q=S.q[s];return q&&h.length>=n?(q.price/h[h.length-n].c-1)*100:null}
+function beta(s){
+  const a=past(s).slice(-61),bm=new Map(past(S.bench).map(x=>[x.d,x.c])),p=[];
+  for(let i=1;i<a.length;i++){const x=bm.get(a[i-1].d),y=bm.get(a[i].d);if(x&&y)p.push([y/x-1,a[i].c/a[i-1].c-1])}
+  if(p.length<30)return null;
+  const mx=p.reduce((t,v)=>t+v[0],0)/p.length,my=p.reduce((t,v)=>t+v[1],0)/p.length;let c=0,v=0;
+  for(const[x,y]of p){c+=(x-mx)*(y-my);v+=(x-mx)**2}return v?c/v:null;
+}
+function intraStats(s){
+  const a=S.bars[s],b=S.bars[S.bench],out={up:null,dn:null,upCap:null,dnCap:null,m15:null,m60:null};
+  if(!a||!b)return out;
+  const keys=[...b.keys()].filter(k=>a.has(k)).sort();if(!keys.length)return out;
+  let u=0,d=0,su=0,bu=0,sd=0,bd=0,nu=0,nd=0;
+  keys.forEach((k,i)=>{
+    const x=a.get(k),y=b.get(k),x0=i?a.get(keys[i-1]).c:x.o,y0=i?b.get(keys[i-1]).c:y.o;
+    const rs=(x.c/x0-1)*100,rb=(y.c/y0-1)*100;
+    if(rb>0){u+=rs-rb;su+=rs;bu+=rb;nu++}else if(rb<0){d+=rs-rb;sd+=rs;bd+=rb;nd++}
+  });
+  if(nu){out.up=u;out.upCap=su/bu*100}if(nd){out.dn=d;out.dnCap=sd/bd*100}
+  const win=mins=>{const n=mins/parseInt(S.iv);if(keys.length<=n)return null;const k1=keys.at(-1),k0=keys.at(-1-n);
+    return((a.get(k1).c/a.get(k0).c)-(b.get(k1).c/b.get(k0).c))*100};
+  out.m15=win(15);out.m60=win(60);return out;
+}
+function ranks(rows,key){const v=rows.filter(r=>r[key]!=null).sort((a,b)=>a[key]-b[key]),m=new Map();v.forEach((r,i)=>m.set(r.s,v.length>1?i/(v.length-1):.5));return m}
+function compute(){
+  const bc=chg(S.bench);
+  const rows=S.syms.filter(s=>s!==S.bench&&S.q[s]).map(s=>{
+    const c=chg(s),be=beta(s),h=past(s).slice(-20),av=h.length?h.reduce((t,x)=>t+(x.v||0),0)/h.length:0;
+    return{s,sector:S.meta[s]?.sector||"",last:S.q[s].price,chg:c,rel:sub(c,bc),beta:be,
+      alpha:be==null||c==null||bc==null?null:c-be*bc,...intraStats(s),
+      d5:sub(retN(s,5),retN(S.bench,5)),m1:sub(retN(s,21),retN(S.bench,21)),m3:sub(retN(s,63),retN(S.bench,63)),
+      vol:av?S.q[s].volume/av*100:null};
+  });
+  const W={alpha:.30,dn:.25,up:.15,m60:.20,m1:.10},R={};
+  for(const k in W)R[k]=ranks(rows,k);R.rel=ranks(rows,"rel");
+  for(const r of rows){
+    let t=0,w=0;for(const k in W){const map=k==="alpha"&&r.alpha==null?R.rel:R[k];if(map.has(r.s)){t+=map.get(r.s)*W[k];w+=W[k]}}
+    r.raw=w?t/w:null;
+  }
+  const f=ranks(rows,"raw");rows.forEach(r=>{r.score=f.has(r.s)?Math.round(f.get(r.s)*99):null;r.sig=signal(r,bc)});
+  S.rows=rows;
+}
+function signal(r,bc){
+  if(bc<0&&r.chg>0)return"DEFIANT";if(bc>0&&r.chg<0)return"SAGGING";
+  if(r.score>=85&&r.rel>0)return"LEADER";if(r.score<=14&&r.rel<0)return"LAGGARD";
+  if(r.rel>0&&r.m60<-.25)return"FADING";if(r.rel<0&&r.m60>.25)return"TURNING";return"";
+}
+
+/* ---------- news and drivers ---------- */
+const NEWS={},NEWS_AGE=180000;
+const POS=/\b(upgrad\w*|beats?|raises?|raised|boosts?|surg\w*|soars?|jumps?|rall(y|ies)|record|approv\w*|wins?|awarded|partnership|buyback|outperform|overweight|initiat\w* .*buy|tops)\b/i;
+const NEG=/\b(downgrad\w*|miss(es|ed)?|cuts?|lowers?|lowered|plung\w*|sinks?|falls?|slumps?|tumbles?|lawsuit|sued|probe|investigat\w*|recall|layoffs?|warns?|warning|delay\w*|underperform|underweight|antitrust|halt\w*)\b/i;
+const tone=t=>{const p=POS.test(t),n=NEG.test(t);return p&&!n?"pos":n&&!p?"neg":""};
+const safeUrl=u=>/^https?:\/\//i.test(u||"")?u:null;
+const prevDay=()=>past(S.bench).at(-1)?.d||"";
+async function loadNews(s){
+  const c=NEWS[s];if(c&&(c.busy||Date.now()-c.at<NEWS_AGE))return;
+  const n=NEWS[s]={busy:true,at:Date.now(),items:c?.items||[],fail:[]};
+  const get=async(label,path,params,map)=>{try{const j=await api(path,params);return(Array.isArray(j)?j:[]).map(map)}catch(e){n.fail.push(label+(e.status===402||e.status===403?" (not on your plan)":" (unavailable)"));return[]}};
+  const art=kind=>x=>({kind,date:x.publishedDate||x.date||"",title:x.title||"",src:x.publisher||x.site||"",url:x.url});
+  const res=await Promise.all([
+    get("news","news/stock",{symbols:s,limit:25},art("NEWS")),
+    get("press releases","news/press-releases",{symbols:s,limit:8},art("COMPANY")),
+    get("analyst ratings","grades",{symbol:s,limit:8},x=>({kind:"ANALYST",date:x.date||"",title:`${x.gradingCompany}: ${x.action||"rates"} ${x.previousGrade&&x.previousGrade!==x.newGrade?x.previousGrade+" → ":""}${x.newGrade}`,src:"",tone:/upgrade/i.test(x.action)?"pos":/downgrade/i.test(x.action)?"neg":""})),
+    get("earnings","earnings",{symbol:s,limit:6},x=>({kind:"EARNINGS",date:x.date||"",eps:x.epsActual,est:x.epsEstimated}))]);
+  const all=res.flat(),cut=daysAgo(21);
+  const e=all.filter(x=>x.kind==="EARNINGS"&&x.date),done=e.filter(x=>x.eps!=null).sort((a,b)=>a.date<b.date?1:-1)[0],next=e.filter(x=>x.eps==null&&x.date>=daysAgo(0)).sort((a,b)=>a.date<b.date?-1:1)[0];
+  n.next=next?.date;
+  if(done&&done.date>=cut&&done.est!=null)done.title=`Reported EPS ${done.eps} vs ${done.est} expected`,done.tone=done.eps>done.est?"pos":done.eps<done.est?"neg":"";
+  n.items=[...all.filter(x=>x.kind!=="EARNINGS"&&x.date.slice(0,10)>=cut),...(done?.title?[done]:[])].sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
+  n.busy=false;n.at=Date.now();if(S.sel===s)renderWhy();
+}
+function renderWhy(){
+  const s=S.sel;if(!s||!S.q[s]){$("why").innerHTML='<p class="dim">Select a ticker.</p>';return}
+  const n=NEWS[s],r=S.rows.find(x=>x.s===s),c=chg(s),bc=chg(S.bench),pd=prevDay();
+  const fresh=x=>{const d=x.date.slice(0,10);return d>=S.session||d===pd&&x.date.slice(11,16)>="16:00"};
+  const items=n?.items||[],now=items.filter(fresh);
+  const mkt=r?.beta!=null&&bc!=null?r.beta*bc:bc,own=sub(c,mkt);
+  const chip=(l,v)=>`<span class="chip ${v>0?"up":v<0?"dn":"dim"}">${l} ${v==null?"–":(v>0?"+":"")+v.toFixed(2)+"%"}</span>`;
+  let verdict="";
+  if(c!=null&&own!=null){
+    const specific=Math.abs(own)>Math.max(Math.abs(mkt),.5);
+    verdict=specific?`Mostly <b>stock-specific</b>: ${s} is ${own>0?"stronger":"weaker"} than its beta to ${esc(S.bench)} implies.`:`Mostly <b>market-driven</b>: the move is broadly in line with its beta to ${esc(S.bench)}.`;
+    if(r?.vol>130)verdict+=" Volume is well above its 20-day average.";
+    if(specific&&n&&!n.busy)verdict+=now.length?` ${now.length} item(s) since the last close, shown first: possible catalysts.`:" No headline since the last close in FMP's feed, so the cause is not visible here (flows, sector or positioning are possibilities).";
+  }
+  const list=[...now,...items.filter(x=>!fresh(x))].map(x=>{const t=x.tone??tone(x.title),u=safeUrl(x.url),h=esc(x.title);
+    return`<div class="nw ${t}">${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${h}</a>`:h}<small><span class="kind">${x.kind}</span> ${esc(x.date.slice(0,16))} ${esc(x.src)} ${fresh(x)?'<span class="fresh">THIS SESSION</span>':""}</small></div>`}).join("");
+  const box=$("why"),top=box.scrollTop;
+  box.innerHTML=`<div class="drv">${chip(esc(s),c)}${chip(r?.beta!=null?"FROM MARKET (β"+r.beta.toFixed(2)+")":"MARKET",mkt)}${chip("STOCK-SPECIFIC",own)}${n?.next?`<span class="chip tk">NEXT EARNINGS ${esc(n.next)}</span>`:""}</div>
+    ${verdict?`<div class="verdict">${verdict}</div>`:""}${list||`<p class="dim">${!n||n.busy?"Loading headlines…":"No recent headlines returned."}</p>`}
+    ${n?.fail.length?`<p class="dim">Missing feeds: ${esc(n.fail.join(", "))}</p>`:""}<p class="dim">Green / red is a keyword read of the headline; grey is neutral or mixed. Timing does not prove cause.</p>`;
+  box.scrollTop=top;
+}
+
+/* ---------- price chart: stock above, benchmark below ---------- */
+function drawPrice(g,w,h,a,vs){
+  const A=S.bars[a],B=S.bars[vs],keys=B?[...B.keys()].sort():[];
+  if(!A||keys.length<2){g.fillStyle="#888";g.fillText("Waiting for intraday bars… (3 MONTH shows daily history)",12,20);return}
+  const L=6,R=62,step=(w-L-R)/keys.length,X=i=>L+i*step+step/2,H=h-14;
+  const pane=(sym,m,top,bot)=>{
+    const rows=keys.map(k=>m.get(k)),have=rows.filter(Boolean),pc=S.q[sym]?.previousClose;
+    let lo=Math.min(...have.map(x=>x.l),pc||Infinity),hi=Math.max(...have.map(x=>x.h),pc||-Infinity);const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
+    const y=v=>bot-(v-lo)/(hi-lo)*(bot-top-16);
+    g.strokeStyle="#1c1c1c";g.fillStyle="#888";
+    for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3;g.beginPath();g.moveTo(L,y(v));g.lineTo(w-R,y(v));g.stroke();g.fillText(v.toFixed(2),w-R+4,y(v)+3)}
+    if(pc){g.strokeStyle="#666";g.setLineDash([4,3]);g.beginPath();g.moveTo(L,y(pc));g.lineTo(w-R,y(pc));g.stroke();g.setLineDash([])}
+    rows.forEach((x,i)=>{if(!x)return;const col=x.c>=x.o?"#1fd65f":"#ff433d",bw=Math.max(1,step*.65);g.strokeStyle=g.fillStyle=col;g.lineWidth=1;
+      g.beginPath();g.moveTo(X(i),y(x.h));g.lineTo(X(i),y(x.l));g.stroke();g.fillRect(X(i)-bw/2,Math.min(y(x.o),y(x.c)),bw,Math.max(1,Math.abs(y(x.o)-y(x.c))))});
+    const last=S.q[sym]?.price??have.at(-1).c,c=chg(sym);
+    g.fillStyle=c>=0?"#1fd65f":"#ff433d";g.fillRect(w-R,y(last)-7,R,13);g.fillStyle="#000";g.fillText(last.toFixed(2),w-R+4,y(last)+3);
+    g.fillStyle="#ffa028";g.fillText(`${sym}  ${last.toFixed(2)}  ${c==null?"":(c>0?"+":"")+c.toFixed(2)+"%"}  (dashed = prev close)`,L,top+10);
+    return y;
+  };
+  const split=H*.6,ya=pane(a,A,0,split-4);pane(vs,B,split+4,H);
+  // amber triangles mark headlines published during the session
+  g.fillStyle="#ffa028";for(const x of NEWS[a]?.items||[]){if(x.date.slice(0,10)!==S.session||x.date.length<16)continue;
+    const i=keys.indexOf(bucket(x.date.slice(11,16)));if(i<0||!A.get(keys[i]))continue;const py=ya(A.get(keys[i]).l)+4;
+    g.beginPath();g.moveTo(X(i),py);g.lineTo(X(i)-4,py+7);g.lineTo(X(i)+4,py+7);g.fill()}
+  g.fillStyle="#888";g.fillText(keys[0]+" NY",L,h-3);g.fillText(keys[keys.length>>1],(w-R)/2-12,h-3);g.fillText(keys.at(-1),w-R-30,h-3);
+}
+
+/* ---------- rendering ---------- */
+const f=(v,d=2,sign=true)=>v==null||!isFinite(v)?'<span class="dim">–</span>':`<span class="${sign?(v>0?"up":v<0?"dn":""):""}">${sign&&v>0?"+":""}${v.toFixed(d)}</span>`;
+const COLS=[["s","TICKER"],["sig","SIGNAL"],["score","RS"],["last","LAST"],["chg","%CHG"],["rel","REL"],["alpha","ALPHA"],["dn","DN XS"],["up","UP XS"],["m15","15M"],["m60","60M"],["d5","5D"],["m1","1M"],["m3","3M"],["beta","BETA"],["vol","VOL%20D"]];
+const SIGC={DEFIANT:"up",LEADER:"up",TURNING:"up",SAGGING:"dn",LAGGARD:"dn",FADING:"dn"};
+function render(){
+  compute();
+  const bc=chg(S.bench),q=S.q[S.bench],r=S.rows;
+  const up=r.filter(x=>x.rel>0).length,dn=r.filter(x=>x.rel<0).length;
+  const sorted=r.map(x=>x.rel).filter(v=>v!=null).sort((a,b)=>a-b);
+  $("tape").innerHTML=`<span><b>${esc(S.bench)}</b> ${q?q.price.toLocaleString("en-US",{maximumFractionDigits:2}):"–"} ${f(bc)}%</span>
+   <span><b>STRONGER</b> <span class="up">${up}</span></span><span><b>WEAKER</b> <span class="dn">${dn}</span></span>
+   <span><b>ADV/DEC</b> ${r.filter(x=>x.chg>0).length}/${r.filter(x=>x.chg<0).length}</span>
+   <span><b>MEDIAN REL</b> ${f(sorted.length?sorted[sorted.length>>1]:null)}</span>
+   <span><b>TAPE</b> ${bc==null?"–":bc<-.3?'<span class="dn">INDEX WEAK: watch DN XS + DEFIANT</span>':bc>.3?'<span class="up">INDEX STRONG: watch UP XS + SAGGING</span>':"FLAT"}</span>`;
+  $("head").innerHTML=COLS.map(([k,l])=>`<th data-k="${k}">${l}${S.sort===k?(S.dir<0?"▼":"▲"):""}</th>`).join("");
+  const view=$("view").value,sec=$("sec").value;
+  const list=r.filter(x=>(!sec||x.sector===sec)&&(view==="all"||view==="strong"&&x.rel>0||view==="weak"&&x.rel<0||view==="defy"&&x.chg*bc<0))
+    .sort((a,b)=>{const x=a[S.sort],y=b[S.sort];if(x==null||y==null)return(x==null)-(y==null);return(typeof x==="string"?x.localeCompare(y):x-y)*S.dir});
+  $("count").textContent=list.length+" / "+r.length;
+  $("body").innerHTML=list.map(x=>`<tr data-s="${esc(x.s)}" class="${x.s===S.sel?"sel":""}" title="${esc(S.meta[x.s]?.name)}"><td class="tk">${esc(x.s)}</td><td>${x.sig?`<span class="tag ${SIGC[x.sig]}">${x.sig}</span>`:""}</td>
+   <td style="background:${x.score==null?"none":`rgba(${x.score>=50?"31,214,95":"255,67,61"},${Math.abs(x.score-49.5)/110})`}">${x.score??"–"}</td>
+   <td>${x.last.toFixed(2)}</td><td>${f(x.chg)}</td><td>${f(x.rel)}</td><td>${f(x.alpha)}</td><td>${f(x.dn)}</td><td>${f(x.up)}</td><td>${f(x.m15)}</td><td>${f(x.m60)}</td><td>${f(x.d5,1)}</td><td>${f(x.m1,1)}</td><td>${f(x.m3,1)}</td><td>${f(x.beta,2,false)}</td><td>${f(x.vol,0,false)}</td></tr>`).join("");
+  const rank=r.filter(x=>x.score!=null).sort((a,b)=>b.score-a.score);
+  const li=x=>`<p data-s="${esc(x.s)}"><span class="tk">${esc(x.s)}</span>${f(x.rel)}</p>`;
+  $("top").innerHTML=rank.slice(0,6).map(li).join("");$("bot").innerHTML=rank.slice(-6).reverse().map(li).join("");
+  drawChart();drawMap();renderWhy();if(S.sel)loadNews(S.sel);
+}
+function ctx(id){const c=$(id),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;const g=c.getContext("2d");g.scale(d,d);g.font="10px Menlo,Consolas,monospace";return[g,w,h]}
+function line(g,pts,col){g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()}
+function series(a,vs){
+  if(S.mode==="daily"){
+    const get=s=>{const h=past(s).map(x=>[x.d,x.c]);if(S.q[s])h.push([S.session,S.q[s].price]);return new Map(h)};
+    const x=get(a),y=get(vs),k=[...y.keys()].filter(k=>x.has(k)).sort().slice(-64);
+    return k.length<2?null:{k:k.map(v=>v.slice(5)),a:k.map(v=>(x.get(v)/x.get(k[0])-1)*100),b:k.map(v=>(y.get(v)/y.get(k[0])-1)*100)};
+  }
+  const x=S.bars[a],y=S.bars[vs];if(!x||!y)return null;
+  const k=[...y.keys()].filter(k=>x.has(k)).sort();if(k.length<2)return null;
+  const x0=S.q[a]?.previousClose||x.get(k[0]).o,y0=S.q[vs]?.previousClose||y.get(k[0]).o;
+  return{k,a:k.map(v=>(x.get(v).c/x0-1)*100),b:k.map(v=>(y.get(v).c/y0-1)*100)};
+}
+function drawChart(){
+  const[g,w,h]=ctx("chart"),a=S.sel,vs=S.vs||S.bench;
+  $("ctitle").textContent=a?`${a} vs ${vs}  ${S.meta[a]?.name||""}`:"CHART";
+  const r=S.rows.find(x=>x.s===a);
+  const cells=S.vs?[["%CHG "+a,f(chg(a))],["%CHG "+vs,f(chg(vs))],["SPREAD",f(sub(chg(a),chg(vs)))],["SESSION",esc(S.session)]]
+    :r?[["RS",r.score??"–"],["REL",f(r.rel)],["ALPHA",f(r.alpha)],["BETA",f(r.beta,2,false)],["DN CAP%",f(r.dnCap,0,false)],["UP CAP%",f(r.upCap,0,false)],["DN XS",f(r.dn)],["UP XS",f(r.up)]]:[];
+  $("stats").innerHTML=cells.map(([k,v])=>`<div><i>${esc(k)}</i><span>${v}</span></div>`).join("");
+  if(a&&S.mode==="price")return drawPrice(g,w,h,a,vs);
+  const d=a&&series(a,vs);
+  if(!d){g.fillStyle="#888";g.fillText(a?"Waiting for data…":"Select a ticker",12,20);return}
+  const n=d.k.length,L=6,R=46,X=i=>L+i*(w-L-R)/(n-1),h1=h*.62;
+  const scale=(vals,t,b)=>{let lo=Math.min(...vals),hi=Math.max(...vals);const p=(hi-lo)*.1||.1;lo-=p;hi+=p;return{lo,hi,y:v=>b-(v-lo)/(hi-lo)*(b-t)}};
+  const P=scale([...d.a,...d.b,0],16,h1),rs=d.a.map((v,i)=>(100+v)/(100+d.b[i])*100),Q=scale([...rs,100],h1+16,h-14);
+  for(let i=1;i<n;i++)if(d.b[i]<d.b[i-1]){g.fillStyle="rgba(255,67,61,.10)";g.fillRect(X(i-1),h1+12,X(i)-X(i-1),h-h1-26)}
+  g.strokeStyle="#333";for(const[sc,z]of[[P,0],[Q,100]]){g.beginPath();g.moveTo(L,sc.y(z));g.lineTo(w-R,sc.y(z));g.stroke()}
+  line(g,d.a.map((v,i)=>[X(i),P.y(v)]),"#ffa028");line(g,d.b.map((v,i)=>[X(i),P.y(v)]),"#4fc3ff");
+  line(g,rs.map((v,i)=>[X(i),Q.y(v)]),rs[n-1]>=100?"#1fd65f":"#ff433d");
+  g.fillStyle="#ffa028";g.fillText(a+" "+d.a[n-1].toFixed(2)+"%",L,11);g.fillStyle="#4fc3ff";g.fillText(vs+" "+d.b[n-1].toFixed(2)+"%",L+110,11);
+  g.fillStyle="#888";g.fillText("RS LINE (rising = outperforming; red shade = "+vs+" falling)",L,h1+11);
+  [[P.hi,P.y(P.hi)+8],[0,P.y(0)+3],[P.lo,P.y(P.lo)]].forEach(([v,y])=>g.fillText(v.toFixed(1)+"%",w-R+4,y));
+  [[Q.hi,Q.y(Q.hi)+8],[Q.lo,Q.y(Q.lo)]].forEach(([v,y])=>g.fillText(v.toFixed(1),w-R+4,y));
+  g.fillText(d.k[0],L,h-3);g.fillText(d.k[n>>1],w/2-30,h-3);g.fillText(d.k[n-1],w-R-30,h-3);
+}
+let dots=[];
+function drawMap(){
+  if($("mapBox").style.display==="none")return;
+  const[g,w,h]=ctx("map"),r=S.rows.filter(x=>x.dn!=null&&x.up!=null);dots=[];
+  if(!r.length){g.fillStyle="#888";g.fillText("Needs intraday bars with both up and down moves",12,20);return}
+  const mx=Math.max(...r.map(x=>Math.abs(x.dn)),.5)*1.08,my=Math.max(...r.map(x=>Math.abs(x.up)),.5)*1.08;
+  g.strokeStyle="#444";g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  g.fillStyle="#777";g.fillText("RALLIES ONLY",6,12);g.fillText("STRONG BOTH WAYS",w-104,12);g.fillText("WEAK BOTH WAYS",6,h-6);g.fillText("DEFENSIVE",w-62,h-6);
+  for(const x of r){const px=w/2+x.dn/mx*(w/2-20),py=h/2-x.up/my*(h/2-14),sel=x.s===S.sel;dots.push({s:x.s,px,py});
+    g.fillStyle=sel?"#fff":x.rel>=0?"#1fd65f":"#ff433d";g.beginPath();g.arc(px,py,sel?5:2.5,0,7);g.fill();
+    if(sel||x.score>=92||x.score<=7){g.fillText(x.s,px+5,py-3)}}
+}
+
+/* ---------- interaction ---------- */
+async function select(s,vs=null){S.sel=s;S.vs=vs;$("why").scrollTop=0;const need=[s,vs].filter(Boolean);render();
+  await Promise.all(need.map(async x=>{await loadDaily(x);if(!S.bars[x]||!S.syms.includes(x))await loadBars(x);if(!S.q[x]){try{takeQuote((await api("quote",{symbol:x}))[0])}catch(e){msg(x+": "+e.message)}}}));
+  need.forEach(x=>{if(!S.q[x])msg("No data for "+x)});render()}
+function command(){
+  const p=$("cmd").value.trim().toUpperCase().replace(/<GO>| US\b| EQUITY\b/g,"").split(/\s+/).filter(x=>x&&x!=="VS");$("cmd").value="";
+  if(!p.length)return;
+  if(p[0]==="HELP")return show();
+  if(p[0]==="BM"&&p[1])return setBench(p[1]==="NDX"?"^NDX":p[1]);
+  select(p[0],p[1]?(p[1]==="NDX"?"^NDX":p[1]):null);
+}
+function setBench(s){const o=$("bm");if(![...o.options].some(x=>x.value===s))o.add(new Option(s,s));o.value=s;S.bench=s;S.vs=null;start()}
+function show(){$("modal").style.display="flex"}
+$("goBtn").onclick=command;$("cmd").onkeydown=e=>{if(e.key==="Enter")command()};
+addEventListener("keydown",e=>{if(e.key==="/"&&!["INPUT","SELECT"].includes(document.activeElement.tagName)){e.preventDefault();$("cmd").focus()}if(e.key==="Escape")$("modal").style.display="none"});
+$("bm").onchange=e=>setBench(e.target.value);$("iv").onchange=e=>{S.iv=e.target.value;start()};
+$("view").onchange=$("sec").onchange=render;
+$("head").onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.dir=S.sort===k?-S.dir:(k==="s"||k==="sig"?1:-1);S.sort=k;render()};
+for(const id of["body","top","bot"])$(id).onclick=e=>{const t=e.target.closest("[data-s]");if(t)select(t.dataset.s)};
+$("map").onclick=e=>{const b=e.target.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  const n=dots.map(d=>({s:d.s,q:Math.hypot(d.px-x,d.py-y)})).sort((a,b)=>a.q-b.q)[0];if(n&&n.q<12)select(n.s)};
+const MODES={mPrice:"price",mIntra:"intra",mDaily:"daily"};
+for(const id in MODES)$(id).onclick=()=>{S.mode=MODES[id];for(const k in MODES)$(k).classList.toggle("on",k===id);drawChart()};
+for(const id of["tWhy","tMap"])$(id).onclick=()=>{const why=id==="tWhy";$("why").style.display=why?"":"none";$("mapBox").style.display=why?"none":"";$("tWhy").classList.toggle("on",why);$("tMap").classList.toggle("on",!why);$("subt").textContent=why?"":"x: excess when bench falls · y: when it rises";drawMap()};
+$("big").onclick=()=>{const on=document.body.classList.toggle("big");$("big").textContent=on?"SHRINK":"EXPAND";drawChart();drawMap()};
+$("helpBtn").onclick=()=>show();$("close").onclick=()=>$("modal").style.display="none";
+addEventListener("resize",()=>{drawChart();drawMap()});
+
+/* ---------- main loop ---------- */
+async function start(){
+  clearTimeout(S.retry);
+  const gen=++S.gen;
+  Object.assign(S,{q:{},bars:{},daily:{},rows:[],batch:true,intraday:true,lastOk:null});S.notes.clear();$("note").style.display="none";
+  try{
+    msg("loading constituents…");await universe();
+    msg("checking benchmark…");await checkBench();
+    msg("finding latest session…");await findSession();
+    msg("loading quotes…");await quotes();
+    if(gen!==S.gen)return;
+    $("diag").style.display="none";
+    if(!S.sel)S.sel=S.syms[0];
+    render();
+    let done=0;const list=allSyms(),total=list.length;
+    const load=async s=>{await loadBars(s);await loadDaily(s);if(gen===S.gen&&++done%10===0){msg(`loading history ${done}/${total}`);render()}};
+    await load(S.bench);
+    loop(gen);                       // live quotes run while history fills in
+    await pool(list.filter(s=>s!==S.bench),load);
+    if(gen!==S.gen)return;
+    if(S.sel===S.syms[0]){const best=[...S.rows].sort((a,b)=>b.score-a.score)[0];if(best)S.sel=best.s}
+    msg("ready");render();barLoop(gen);
+  }catch(e){
+    if(gen!==S.gen)return;
+    const why=e.status===401?"FMP rejected the API key (401)":e.status===0?"This window cannot reach FMP. Open the downloaded file in Chrome or Edge":e.status===402||e.status===403?"Your FMP plan refused the request ("+e.status+")":"Error "+(e.status||"")+": "+e.message;
+    msg("ERROR: "+why+" · retrying automatically");$("tape").textContent="NOT CONNECTED: "+why;
+    $("diag").style.display="block";await diagnose();
+    if(gen===S.gen)S.retry=setTimeout(start,30000);
+  }
+}
+async function loop(gen){
+  while(gen===S.gen){
+    await sleep(+$("rf").value*1000);if(gen!==S.gen)return;
+    try{
+      const now=et(new Date());
+      await quotes();
+      // roll to a new session when the benchmark prints a newer date
+      const t=S.q[S.bench]?.timestamp;if(t){const p=et(new Date(t*1000));if(p.date>S.session&&p.time>="09:30")return start()}
+      if(gen===S.gen){render();if($("msg").textContent.startsWith("ERROR"))msg("ready")}
+    }catch(e){msg("ERROR: "+e.message+" (retrying)")}
+  }
+}
+async function barLoop(gen){ // re-sync bars with FMP every 5 minutes while the market is open
+  while(gen===S.gen){await sleep(300000);if(gen!==S.gen)return;if(isOpen())await pool(allSyms(),loadBars)}
+}
+function isOpen(){const t=S.q[S.bench]?.timestamp;return!!t&&Date.now()/1000-t<180&&et(new Date()).time>="09:30"&&et(new Date()).time<="16:05"}
+setInterval(()=>{
+  const n=Date.now();while(stamps.length&&n-stamps[0]>60000)stamps.shift();
+  $("calls").textContent=`CALLS ${stamps.length}/min`;
+  $("state").innerHTML=!S.session?"–":isOpen()?'<span class="up">● LIVE</span> session '+S.session:'<span class="tk">● NOT LIVE</span> showing '+S.session+" · NY "+et(new Date()).time;
+  $("upd").textContent="LAST "+(S.lastOk?S.lastOk.toLocaleTimeString():"–");
+},1000);
+start();
+</script>
+</body>
+</html>
